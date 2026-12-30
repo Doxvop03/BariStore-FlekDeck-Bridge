@@ -2405,7 +2405,8 @@ class App:
             return ""
 
         def offer():
-            self.offer_next({"label": "Give it the certificate", "action": "lc_certificate",
+            label = "Give it the certificate" if destination.kind == install.FLEKDECK else "Give LiveContainer the certificate"
+            self.offer_next({"label": label, "action": "lc_certificate",
                              "bundle_id": destination.bundle_id, "name": destination.name})
 
         # Cancelled meanwhile: the apps are installed, the button gives it later.

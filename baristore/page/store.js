@@ -497,6 +497,7 @@ function squareIcon(file) {
  *  (`app`: not for LiveContainer itself). */
 const isLc = (id) => String(id || "").toLowerCase().startsWith("com.kdt.livecontainer");
 const isLcKind = (kind) => kind === "livecontainer" || kind === "livecontainer+sidestore";
+const takesCertificate = (kind) => isLcKind(kind) || kind === "flekdeck";
 /** LiveContainer is on the device (BariStore installed it, or the device's apps last seen have it). */
 function lcOnDevice() {
   return (S.installed || []).some((i) => isLcKind(i.kind))

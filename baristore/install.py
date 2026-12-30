@@ -30,6 +30,7 @@ SIDESTORE = "sidestore"                       # reads the pairing file and ALTCe
 ALTSTORE = "altstore"                         # the same, its own file names
 LIVECONTAINER = "livecontainer"               # takes the certificate through its URL scheme
 LIVECONTAINER_SIDESTORE = "livecontainer+sidestore"   # SideStore's files inside it
+FLEKDECK = "flekdeck"                         # takes the certificate through its URL scheme
 STIKDEBUG = "stikdebug"                       # reads the pairing file
 
 INCREASED_MEMORY = "com.apple.developer.kernel.increased-memory-limit"
@@ -122,7 +123,7 @@ class Installed:
     signs with it, a refresh only needs new profiles); store_key, origin,
     channel: where in the catalog it came from, to offer its updates;
     custom_icon: the user's picture it was signed with ("" its own);
-    lc_cert: LiveContainer's certificate for its JIT-less mode;
+    lc_cert: certificate already sent to this JIT-less destination;
     version: as its source lists it (store.newer: its updates); version_date:
     its version's date as its source gave it; ipa_version, ipa_build: what
     the IPA it was signed from says (CFBundleShortVersionString,
@@ -195,6 +196,8 @@ def kind_for(original_id, sidestore_inside):
         return ALTSTORE
     if original_id.startswith("com.kdt.livecontainer"):
         return LIVECONTAINER_SIDESTORE if sidestore_inside else LIVECONTAINER
+    if original_id.startswith("com.fs.flekdeck"):
+        return FLEKDECK
     if original_id.startswith("com.stik."):
         return STIKDEBUG
     return ""
@@ -212,8 +215,8 @@ def guess_kind(e):
 
 def takes_certificate(kind):
     """Whether apps of `kind` keep a certificate of their own for JIT-less
-    mode (given through livecontainer://certificate)."""
-    return kind in (LIVECONTAINER, LIVECONTAINER_SIDESTORE)
+    mode, given through their certificate URL."""
+    return kind in (LIVECONTAINER, LIVECONTAINER_SIDESTORE, FLEKDECK)
 
 
 def reads_pairing_file(kind):
@@ -1106,12 +1109,17 @@ def p12_password():
     return "".join(secrets.choice(alphabet) for _ in range(10))
 
 
-def livecontainer_certificate_url(data, password):
-    """LiveContainer's certificate import (LCSettingsView.handleURL, the
-    callback SideStore's certificate export calls): the p12 in base64 and its
-    password; LiveContainer stores both in its app group for JIT-less mode."""
-    return "livecontainer://certificate?cert=%s&password=%s" % (
+def certificate_url(kind, data, password):
+    """A JIT-less host's certificate import: the p12 in base64 and its
+    password, stored by the host in its app group."""
+    scheme = "flekdeck" if kind == FLEKDECK else "livecontainer"
+    return "%s://certificate?cert=%s&password=%s" % (scheme,
         urllib.parse.quote(base64.b64encode(data).decode(), safe=""), urllib.parse.quote(password, safe=""))
+
+
+def livecontainer_certificate_url(data, password):
+    """LiveContainer's certificate callback, kept for existing callers."""
+    return certificate_url(LIVECONTAINER, data, password)
 
 
 def place_pairing_file(session, installed_id, kind, record):

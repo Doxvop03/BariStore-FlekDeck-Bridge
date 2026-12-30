@@ -209,7 +209,7 @@ function openMenu(row, detail = false) {
 }
 function closeMenu() { menu = null; renderOverlay(); }
 function menuItems(i) {
-  const lc = isLcKind(i.kind);
+  const lc = takesCertificate(i.kind);
   // Installed as it is signed: BariStore cannot sign, refresh or debug it.
   const own = appButtons(i).map((b) => [b.key, b.name, "puzzle"]);
   if (i.options.keep_signature) return [...own, ["details", t("Details"), "info"], "gap", ["delete", t("Delete app"), "trash"]];
@@ -252,7 +252,7 @@ VIEWS.installed = (p) => {
   const i = installedOf(p.id);
   if (!i) return navBar() + `<div class="empty" style="padding-top:20vh">${t("This app is no longer installed.")}</div>`;
   const id = i.bundle_id, left = appLeft(i);
-  const lc = isLcKind(i.kind);
+  const lc = takesCertificate(i.kind);
   // increased_memory: in the app as signed; options: what its next signing asks Apple for. Not in its signature
   // with its IPA here: Turn on signs it again now (asked before, Apple may not have added it, or that signing
   // failed). An enterprise profile has it or not: signing again changes nothing.

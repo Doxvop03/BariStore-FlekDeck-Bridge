@@ -5,6 +5,9 @@
 <p align="center"><b>An app store for iPhone and iPad that needs no computer.</b><br>
 Install, refresh and update sideloaded apps with a free Apple ID.</p>
 
+<p align="center">A BariStore fork with certificate handoff support for FlekDeck.<br>
+Based on <a href="https://github.com/barismd/BariStore">BariStore</a> (MIT).</p>
+
 <p align="center"><a href="https://barismd.github.io/BariStore/">Website</a> ·
 <a href="#install">Install</a> ·
 <a href="docs/shortcut.md">Shortcuts</a> ·
@@ -49,7 +52,7 @@ On an iPhone or iPad with iOS 17.4 or newer (below iOS 27, pairing needs a file 
 3. Paste this line into a-Shell:
 
    ```sh
-   curl -fsSL https://barismd.github.io/BariStore/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/Doxvop03/BariStore-FlekDeck-Bridge/main/install.sh | sh
    ```
 
 4. Type `baristore`. The store opens and guides you through the rest.

@@ -216,7 +216,7 @@ ENDS = (
     ("Revoking a certificate", "Certificate revoked", "Couldn't revoke the certificate"),
     ("Exporting the certificate", "Certificate exported", "Couldn't export the certificate"),
     ("Importing a certificate", "Certificate imported", "Couldn't import the certificate"),
-    ("Certificate for LiveContainer", "Certificate sent to LiveContainer", "Couldn't send the certificate to LiveContainer"),
+    ("Certificate for %s", "Certificate sent to %s", "Couldn't send the certificate to %s"),
     ("Adding sources", "Sources added", "Couldn't add the sources"),
     ("Downloading the IPA", "IPA downloaded", "Couldn't download the IPA"),
     ("Running %s", "%s finished", "Couldn't run %s"),
@@ -1884,7 +1884,7 @@ class App:
         if job.shared[0] is None:
             job.shared[0] = install.shared(self.portal(job), job.team.id, job.udid,
                                            job.device_name, job.device_ids(self.i["device_apps"]), self.asker())
-            # What the install verified: LiveContainer's certificate right after needs no Apple (`signing_cert`).
+            # What the install verified: a certificate destination's handoff right after needs no Apple (`signing_cert`).
             if job.enterprise is None and not job.other:
                 self.cert_kept = (job.team.id, job.shared[0].cert)
 
@@ -2382,34 +2382,42 @@ class App:
         return "Done"
 
     def finish(self, job):
-        """The end of an install, update or refresh: LiveContainer, signed by
-        this task with a certificate it was not given yet, gets that one for
-        its JIT-less mode: it opens and stores it. Before the user trusts the
-        Apple ID (the first app) iOS opens nothing, so a button offers it
-        then. What the done message adds."""
+        """The end of an install, update or refresh: an installed FlekDeck on
+        this Apple team gets the current certificate if its serial is new;
+        LiveContainer gets it when signed in this task. Before the user trusts
+        the Apple ID, iOS opens nothing, so a button offers the handoff then.
+        What the done message adds."""
         sh = job.shared[0]
         if sh is None:
             return ""
         cert = sh.cert
-        lc = next((e for e in install.installed() if e.bundle_id in job.signed and install.takes_certificate(e.kind)
-                   and e.cert_serial == cert.serial and e.lc_cert != cert.serial), None)
-        if lc is None:
+        entries = install.installed()
+        # FlekDeck needs the renewed .p12 even when a different app was the
+        # one refreshed. Keep it on the same Apple team, since its callback
+        # stores the certificate for that team's JIT-less signing.
+        destination = next((e for e in entries if e.kind == install.FLEKDECK and e.team == job.team.id
+                            and e.lc_cert != cert.serial), None)
+        if destination is None:
+            destination = next((e for e in entries if e.bundle_id in job.signed
+                                and install.takes_certificate(e.kind) and e.cert_serial == cert.serial
+                                and e.lc_cert != cert.serial), None)
+        if destination is None:
             return ""
 
         def offer():
-            self.offer_next({"label": "Give LiveContainer the certificate", "action": "lc_certificate",
-                             "bundle_id": lc.bundle_id, "name": lc.name})
+            self.offer_next({"label": "Give it the certificate", "action": "lc_certificate",
+                             "bundle_id": destination.bundle_id, "name": destination.name})
 
         # Cancelled meanwhile: the apps are installed, the button gives it later.
         if job.first or self.cancelled.is_set():
             offer()
-            return " Then give %s the certificate: it opens and stores it for its JIT-less mode." % lc.name
-        self.step("Giving %s the certificate" % lc.name, cancel=False)
-        if self.give_certificate(cert):
-            return " %s opened and stored the certificate for its JIT-less mode." % lc.name
-        log("livecontainer: the certificate was not sent")
+            return " Then give %s the certificate: it opens and stores it for its JIT-less mode." % destination.name
+        self.step("Giving %s the certificate" % destination.name, cancel=False)
+        if self.give_certificate(cert, destination):
+            return " %s opened and stored the certificate for its JIT-less mode." % destination.name
+        log("certificate: it was not sent to %s" % destination.name)
         offer()
-        return " %s needs the new certificate for its JIT-less mode: tap the button below." % lc.name
+        return " %s needs the new certificate for its JIT-less mode: tap the button below." % destination.name
 
     def refresh_app(self, bundle_id):
         e = next((x for x in install.installed() if x.bundle_id == bundle_id), None)
@@ -2946,20 +2954,19 @@ class App:
         return True, "GitHub shows your report: check it and submit it there.%s" % (
             " It was too long for GitHub's link: it is copied, paste it there." if copied else ""), copied
 
-    def give_certificate(self, cert):
-        """LiveContainer's certificate import with the certificate BariStore
-        signs with (a .p12 with a new password); whether it was opened. The
-        records of LiveContainer signed with it remember that it has it."""
+    def give_certificate(self, cert, destination):
+        """Send BariStore's signing certificate as a .p12 to one JIT-less
+        host and remember that this installed destination received it."""
         password = install.p12_password()
         data = p12.pkcs12(cert.der, cert.key, password, "BariStore")
-        if not self.open_app(install.livecontainer_certificate_url(data, password)):
+        if not self.open_app(install.certificate_url(destination.kind, data, password)):
             return False
         entries = install.installed()
         for e in entries:
-            if install.takes_certificate(e.kind) and e.cert_serial == cert.serial:
+            if e.bundle_id == destination.bundle_id and install.takes_certificate(e.kind):
                 e.lc_cert = cert.serial
         install.save_installed(entries)
-        log("livecontainer: given certificate …%s" % cert.serial[-6:])
+        log("certificate: given to %s …%s" % (destination.name, cert.serial[-6:]))
         return True
 
     def open_livecontainer(self, url):
@@ -3153,18 +3160,24 @@ class App:
         log("home: the profile for %s was sent" % target.label)
         return "Downloaded. In Settings, tap Profile Downloaded, then Install."
 
-    def lc_certificate(self):
-        """LiveContainer stores the certificate (JIT-less mode) from its
-        livecontainer://certificate URL, the way SideStore hands it over."""
-        lc = next((e for e in install.installed() if install.takes_certificate(e.kind)), None)
-        if lc:
-            self.work_as(self.account_of(lc))
-        cert = self.signing_cert(lc.cert_serial if lc else "")
-        self.step("Opening LiveContainer")
-        if not self.give_certificate(cert):
-            raise TaskError("LiveContainer did not open. Is it installed and trusted (Settings › General › VPN & Device "
-                            "Management)?")
-        return "Sent to LiveContainer: its Settings tab shows the certificate."
+    def lc_certificate(self, bundle_id=""):
+        """Send the signing certificate to a selected LiveContainer or
+        FlekDeck for its JIT-less mode."""
+        entries = [e for e in install.installed() if install.takes_certificate(e.kind)]
+        if bundle_id:
+            destination = next((e for e in entries if e.bundle_id == bundle_id), None)
+            if destination is None:
+                raise TaskError("BariStore did not install this app.")
+        else:
+            destination = next(iter(entries), None)
+        if destination is None:
+            raise TaskError("BariStore did not install this app.")
+        self.work_as(self.account_of(destination))
+        cert = self.signing_cert(destination.cert_serial)
+        self.step("Opening %s" % destination.name)
+        if not self.give_certificate(cert, destination):
+            raise TaskError("Couldn't send the certificate to %s" % destination.name)
+        return "Sent to %s: its Settings tab shows the certificate." % destination.name
 
     # --- Apple ID: App IDs, certificates ---------------------------------------------------------
 

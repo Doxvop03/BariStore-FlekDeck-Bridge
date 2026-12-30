@@ -1023,7 +1023,12 @@ def action(app, r, web):
             data, password = _s(r, "base64"), _s(r, "password")
             return started("Importing a certificate", lambda a: a.import_certificate(data, password), retry=False)
         if name == "lc_certificate":
-            return started("Certificate for LiveContainer", lambda a: a.lc_certificate())
+            bundle_id = _s(r, "bundle_id")
+            destination = next((e for e in install.installed() if (not bundle_id or e.bundle_id == bundle_id)
+                                and install.takes_certificate(e.kind)), None)
+            target = destination.name if destination else _s(r, "name") or "LiveContainer"
+            return started("Certificate for %s" % target,
+                           lambda a: a.lc_certificate(bundle_id))
         if name == "settings":
             patch = r.get("settings") if isinstance(r.get("settings"), dict) else {}
             state.save_settings({k: v for k, v in patch.items() if not k.startswith("proxy")})      # tried first (_use_proxy)
